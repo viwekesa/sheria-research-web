@@ -1,0 +1,551 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kenya legal research API (TEMPORARY, derived from docs/API_CONTRACT.md v0.1)",
+    "version": "0.1.0",
+    "description": "Hand-written stand-in until the backend exports its own openapi.json. Replace by pointing OPENAPI_SRC at the real file and running `npm run gen:api`. Shapes marked ASSUMPTION are not specified by the contract."
+  },
+  "x-source": "docs/API_CONTRACT.md v0.1 (temporary)",
+  "servers": [{ "url": "/api/v1" }],
+  "security": [{ "bearer": [] }],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Liveness",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": { "status": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "getMe",
+        "responses": {
+          "200": { "description": "Current user", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Me" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs": {
+      "post": {
+        "operationId": "createRun",
+        "description": "Checkpoint 1 starts here.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["question"],
+                "properties": {
+                  "question": { "type": "string" },
+                  "matter_ref": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Run awaiting outbound approval", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "get": {
+        "operationId": "listRuns",
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/RunStatus" } },
+          { "name": "matter_ref", "in": "query", "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "$ref": "#/components/parameters/Limit" },
+          { "$ref": "#/components/parameters/Cursor" }
+        ],
+        "responses": {
+          "200": { "description": "Runs", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunPage" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs/{id}": {
+      "get": {
+        "operationId": "getRun",
+        "parameters": [{ "$ref": "#/components/parameters/RunId" }],
+        "responses": {
+          "200": { "description": "Run", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs/{id}/outbound": {
+      "post": {
+        "operationId": "decideOutbound",
+        "parameters": [{ "$ref": "#/components/parameters/RunId" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["decision"],
+                "properties": {
+                  "decision": { "type": "string", "enum": ["send", "edit", "cancel"] },
+                  "revised_question": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Run", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs/{id}/authorities/{approval_id}": {
+      "post": {
+        "operationId": "decideAuthority",
+        "description": "Checkpoint 2. Run resumes once all pending approvals in the turn are decided.",
+        "parameters": [
+          { "$ref": "#/components/parameters/RunId" },
+          { "name": "approval_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["decision"],
+                "properties": {
+                  "decision": { "$ref": "#/components/schemas/AuthorityDecision" },
+                  "note": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Run", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs/{id}/authorities/batch": {
+      "post": {
+        "operationId": "decideAuthoritiesBatch",
+        "parameters": [{ "$ref": "#/components/parameters/RunId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["decisions"],
+                "properties": {
+                  "decisions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["approval_id", "decision"],
+                      "properties": {
+                        "approval_id": { "type": "string", "format": "uuid" },
+                        "decision": { "$ref": "#/components/schemas/AuthorityDecision" },
+                        "note": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Run", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs/{id}/cancel": {
+      "post": {
+        "operationId": "cancelRun",
+        "parameters": [{ "$ref": "#/components/parameters/RunId" }],
+        "responses": {
+          "200": { "description": "Run", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs/{id}/note": {
+      "get": {
+        "operationId": "getRunNote",
+        "description": "Checkpoint 3 data is in citation_audit.",
+        "parameters": [
+          { "$ref": "#/components/parameters/RunId" },
+          { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["json", "docx"], "default": "json" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "ResearchNote (json) or a .docx download",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ResearchNote" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/runs/{id}/events": {
+      "get": {
+        "operationId": "streamRunEvents",
+        "description": "Server-Sent Events. Event names and payloads are typed in src/features/runs/events.ts (SSE is not expressible in OpenAPI). Clients send Last-Event-ID on reconnect.",
+        "parameters": [
+          { "$ref": "#/components/parameters/RunId" },
+          { "name": "Last-Event-ID", "in": "header", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/cases": {
+      "get": {
+        "operationId": "searchCases",
+        "parameters": [
+          { "name": "query", "in": "query", "schema": { "type": "string" } },
+          { "name": "court", "in": "query", "schema": { "type": "string" } },
+          { "name": "year_from", "in": "query", "schema": { "type": "integer" } },
+          { "name": "year_to", "in": "query", "schema": { "type": "integer" } },
+          { "$ref": "#/components/parameters/Limit" },
+          { "$ref": "#/components/parameters/Cursor" }
+        ],
+        "responses": {
+          "200": { "description": "Cases", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CasePage" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/cases/{citation}": {
+      "get": {
+        "operationId": "getCase",
+        "parameters": [{ "$ref": "#/components/parameters/Citation" }],
+        "responses": {
+          "200": { "description": "Full judgment", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/cases/{citation}/context": {
+      "get": {
+        "operationId": "getCaseContext",
+        "description": "The quoted passage in context, for the approval card.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Citation" },
+          { "name": "quote", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Passage in context", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CaseContext" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/admin/corpus": {
+      "post": {
+        "operationId": "uploadCorpus",
+        "description": "Role: admin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["files"],
+                "properties": { "files": { "type": "array", "items": { "type": "string", "format": "binary" } } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Per-file results (ASSUMPTION: envelope shape)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["results"],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["filename", "result"],
+                        "properties": {
+                          "filename": { "type": "string" },
+                          "result": { "type": "string", "enum": ["ingested", "skipped_no_citation", "duplicate"] }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/admin/corpus/stats": {
+      "get": {
+        "operationId": "getCorpusStats",
+        "description": "Role: admin.",
+        "responses": {
+          "200": {
+            "description": "Counts by court and year, skipped files (ASSUMPTION: shape)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["by_court", "by_year", "skipped"],
+                  "properties": {
+                    "by_court": { "type": "array", "items": { "type": "object", "required": ["court", "count"], "properties": { "court": { "type": "string" }, "count": { "type": "integer" } } } },
+                    "by_year": { "type": "array", "items": { "type": "object", "required": ["year", "count"], "properties": { "year": { "type": "integer" }, "count": { "type": "integer" } } } },
+                    "skipped": { "type": "array", "items": { "type": "object", "required": ["filename", "reason"], "properties": { "filename": { "type": "string" }, "reason": { "type": "string" } } } }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "operationId": "listAuditEvents",
+        "description": "Role: compliance.",
+        "parameters": [
+          { "name": "run_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "actor", "in": "query", "schema": { "type": "string" } },
+          { "name": "event", "in": "query", "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "$ref": "#/components/parameters/Limit" },
+          { "$ref": "#/components/parameters/Cursor" }
+        ],
+        "responses": {
+          "200": { "description": "Audit events", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuditPage" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
+    "parameters": {
+      "RunId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "Citation": { "name": "citation", "in": "path", "required": true, "description": "URL-encoded neutral citation", "schema": { "type": "string" } },
+      "Limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } },
+      "Cursor": { "name": "cursor", "in": "query", "schema": { "type": "string" } },
+      "IdempotencyKey": { "name": "Idempotency-Key", "in": "header", "schema": { "type": "string" }, "description": "Repeats return the original result." }
+    },
+    "responses": {
+      "Problem": {
+        "description": "Error (application/problem+json)",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "properties": {
+          "type": { "type": "string", "examples": ["run.not_found"] },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" },
+          "instance": { "type": "string" }
+        }
+      },
+      "RunStatus": {
+        "type": "string",
+        "enum": ["awaiting_outbound_approval", "running", "awaiting_authority_approval", "completed", "cancelled", "failed", "expired"]
+      },
+      "CitationStatus": { "type": "string", "enum": ["VERIFIED", "PARTIAL", "UNVERIFIED"] },
+      "AuthorityDecision": { "type": "string", "enum": ["approve", "deny"] },
+      "Redaction": {
+        "type": "object",
+        "required": ["label", "count"],
+        "properties": {
+          "label": { "type": "string", "enum": ["KRA_PIN", "EMAIL", "PHONE", "ID_NUMBER"] },
+          "count": { "type": "integer" }
+        }
+      },
+      "Approval": {
+        "type": "object",
+        "required": ["id", "kind", "case", "proposition", "quoted_passage", "relevance", "expires_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string", "enum": ["authority"] },
+          "case": {
+            "type": "object",
+            "required": ["citation", "title", "court", "weight"],
+            "properties": {
+              "citation": { "type": "string" },
+              "title": { "type": "string" },
+              "court": { "type": "string" },
+              "weight": { "type": "string" }
+            }
+          },
+          "proposition": { "type": "string" },
+          "quoted_passage": { "type": "string" },
+          "relevance": { "type": "string" },
+          "expires_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Authority": {
+        "type": "object",
+        "required": ["citation", "proposition", "quote", "note"],
+        "properties": {
+          "citation": { "type": "string" },
+          "proposition": { "type": "string" },
+          "quote": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      },
+      "CitationAuditEntry": {
+        "type": "object",
+        "required": ["citation", "status"],
+        "properties": {
+          "citation": { "type": "string" },
+          "status": { "$ref": "#/components/schemas/CitationStatus" }
+        }
+      },
+      "ResearchNote": {
+        "type": "object",
+        "required": ["markdown", "authorities", "citation_audit", "disclaimer"],
+        "properties": {
+          "markdown": { "type": "string" },
+          "authorities": { "type": "array", "items": { "$ref": "#/components/schemas/Authority" } },
+          "citation_audit": { "type": "array", "items": { "$ref": "#/components/schemas/CitationAuditEntry" } },
+          "disclaimer": { "type": "string" }
+        }
+      },
+      "Run": {
+        "type": "object",
+        "required": ["id", "status", "matter_ref", "redacted_question", "redactions", "pending_approvals", "note", "failure_reason", "created_at", "updated_at", "expires_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "status": { "$ref": "#/components/schemas/RunStatus" },
+          "matter_ref": { "type": ["string", "null"] },
+          "redacted_question": { "type": "string" },
+          "redactions": { "type": "array", "items": { "$ref": "#/components/schemas/Redaction" } },
+          "pending_approvals": { "type": "array", "items": { "$ref": "#/components/schemas/Approval" } },
+          "note": { "oneOf": [{ "$ref": "#/components/schemas/ResearchNote" }, { "type": "null" }] },
+          "failure_reason": { "type": ["string", "null"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "expires_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "RunPage": {
+        "type": "object",
+        "required": ["items", "next_cursor"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Run" } },
+          "next_cursor": { "type": ["string", "null"] }
+        }
+      },
+      "CaseSummary": {
+        "type": "object",
+        "required": ["citation", "title", "court", "year", "weight"],
+        "properties": {
+          "citation": { "type": "string" },
+          "title": { "type": "string" },
+          "court": { "type": "string" },
+          "year": { "type": "integer" },
+          "weight": { "type": "string" },
+          "snippet": { "type": "string" },
+          "relevance_score": { "type": "number" }
+        }
+      },
+      "CasePage": {
+        "type": "object",
+        "required": ["items", "next_cursor"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/CaseSummary" } },
+          "next_cursor": { "type": ["string", "null"] }
+        }
+      },
+      "Case": {
+        "type": "object",
+        "required": ["citation", "title", "court", "year", "weight", "text"],
+        "properties": {
+          "citation": { "type": "string" },
+          "title": { "type": "string" },
+          "court": { "type": "string" },
+          "year": { "type": "integer" },
+          "weight": { "type": "string" },
+          "text": { "type": "string" }
+        }
+      },
+      "CaseContext": {
+        "type": "object",
+        "required": ["before", "match", "after"],
+        "properties": {
+          "before": { "type": "string" },
+          "match": { "type": "string" },
+          "after": { "type": "string" }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "required": ["id", "ts", "actor", "run_id", "event", "detail"],
+        "description": "ASSUMPTION: detail is a string and run_id may be null.",
+        "properties": {
+          "id": { "type": "string" },
+          "ts": { "type": "string", "format": "date-time" },
+          "actor": { "type": "string" },
+          "run_id": { "type": ["string", "null"], "format": "uuid" },
+          "event": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "required": ["items", "next_cursor"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/AuditEvent" } },
+          "next_cursor": { "type": ["string", "null"] }
+        }
+      },
+      "Me": {
+        "type": "object",
+        "required": ["id", "name", "role", "firm"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "role": { "type": "string", "enum": ["advocate", "admin", "compliance"] },
+          "firm": {
+            "type": "object",
+            "required": ["id", "name"],
+            "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

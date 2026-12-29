@@ -1,0 +1,8 @@
+dist
+node_modules
+src/api/generated
+docs/openapi.json
+package-lock.json
+public/mockServiceWorker.js
+playwright-report
+test-results
