@@ -10,6 +10,9 @@ function sources(dir: string): string[] {
   });
 }
 
+// The single documented exception: PKCE transaction state across the sign-in redirect.
+const OIDC_FILE = join('src', 'auth', 'oidc.ts');
+
 describe('no client-side persistence or logging of sensitive content', () => {
   const files = sources('src');
   const banned = [
@@ -21,7 +24,21 @@ describe('no client-side persistence or logging of sensitive content', () => {
   ];
 
   it.each(banned.map((re) => [String(re), re] as const))('no %s', (_label, re) => {
-    const offenders = files.filter((f) => re.test(readFileSync(f, 'utf8')));
+    const offenders = files
+      .filter((f) => !(f === OIDC_FILE && /sessionStorage/.test(String(re))))
+      .filter((f) => re.test(readFileSync(f, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+
+  it('confines sessionStorage in the OIDC file to the PKCE state store, with tokens in memory', () => {
+    const source = readFileSync(OIDC_FILE, 'utf8');
+    const code = source
+      .split('\n')
+      .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
+      .join('\n');
+    const uses = code.match(/sessionStorage/g) ?? [];
+    expect(uses).toHaveLength(1);
+    expect(source).toMatch(/stateStore:[^\n]*sessionStorage/);
+    expect(source).toMatch(/userStore:[^\n]*InMemoryWebStorage/);
   });
 });

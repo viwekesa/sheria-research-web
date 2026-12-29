@@ -27,3 +27,19 @@ describe('api client', () => {
     expect(error.type).toBe('http.error');
   });
 });
+
+describe('401 handling', () => {
+  it('signals an ended session only when a token was sent', async () => {
+    const { onUnauthorized } = await import('@/auth/token');
+    const seen = vi.fn();
+    const stop = onUnauthorized(seen);
+
+    await unwrap(api.GET('/me')).catch(() => undefined); // no token: a plain 401, not a lost session
+    expect(seen).not.toHaveBeenCalled();
+
+    setToken('rejected-token');
+    await unwrap(api.GET('/me')).catch(() => undefined);
+    expect(seen).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});

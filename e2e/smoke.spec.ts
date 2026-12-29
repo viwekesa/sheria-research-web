@@ -14,7 +14,12 @@ test('app shell loads with mocked API, role-aware nav and no storage use', async
   expect(storage).toEqual({ local: 0, session: 0 });
 
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-  expect(results.violations).toEqual([]);
+  expect(
+    results.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary ?? ''}`),
+    })),
+  ).toEqual([]);
 });
 
 test('admin nav appears for the admin dev role', async ({ page }) => {

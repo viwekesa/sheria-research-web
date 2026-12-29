@@ -4,10 +4,14 @@ import { RouterProvider } from 'react-router-dom';
 import { Providers } from '@/app/Providers';
 import { createQueryClient } from '@/app/queryClient';
 import { createRouter } from '@/app/router';
+import { AuthProvider } from '@/auth/AuthProvider';
+import { readAuthConfig } from '@/auth/config';
+import { createOidcClient } from '@/auth/oidc';
 import { initDevToken } from '@/auth/token';
 
 async function start(): Promise<void> {
-  initDevToken(window.location.search);
+  const config = readAuthConfig(import.meta.env, window.location.origin);
+  if (config.mode === 'stub') initDevToken(window.location.search);
 
   if (import.meta.env.VITE_APP_ENV === 'dev' && import.meta.env.VITE_MOCK === '1') {
     const { worker } = await import('@/mocks/browser');
@@ -16,10 +20,21 @@ async function start(): Promise<void> {
 
   const root = document.getElementById('root');
   if (!root) throw new Error('Missing #root');
+
+  const app = <RouterProvider router={createRouter()} />;
   createRoot(root).render(
     <StrictMode>
       <Providers client={createQueryClient()}>
-        <RouterProvider router={createRouter()} />
+        {config.mode === 'stub' ? (
+          app
+        ) : (
+          <AuthProvider
+            config={config}
+            client={config.mode === 'oidc' ? createOidcClient(config) : undefined}
+          >
+            {app}
+          </AuthProvider>
+        )}
       </Providers>
     </StrictMode>,
   );

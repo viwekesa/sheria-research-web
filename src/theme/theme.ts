@@ -50,6 +50,7 @@ export const theme = createTheme({
     error: { main: '#B3261E' },
     warning: { main: '#8A5300' },
     success: { main: '#1B6B24' },
+    info: { main: '#0B4F8A' },
     background: { default: '#F6F7F9', paper: '#FFFFFF' },
     ...tones,
   },

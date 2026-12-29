@@ -49,9 +49,14 @@ export default tseslint.config(
     },
   },
   {
-    // e2e tests must read web storage to assert that nothing sensitive is written to it.
-    files: ['e2e/**/*.ts'],
+    // Tests must read web storage to assert that nothing sensitive is written to it.
+    files: ['e2e/**/*.ts', 'src/**/*.test.{ts,tsx}'],
     rules: { 'no-restricted-properties': 'off', 'no-restricted-globals': 'off' },
+  },
+  {
+    // The only file allowed to touch web storage: the PKCE transaction state (never tokens).
+    files: ['src/auth/oidc.ts'],
+    rules: { 'no-restricted-properties': 'off' },
   },
   prettier,
 );

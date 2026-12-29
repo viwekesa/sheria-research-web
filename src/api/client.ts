@@ -1,5 +1,5 @@
 import createClient, { type Middleware } from 'openapi-fetch';
-import { getToken } from '@/auth/token';
+import { getToken, notifyUnauthorized } from '@/auth/token';
 import type { paths } from './generated/schema';
 import { toApiError } from './problem';
 
@@ -17,7 +17,15 @@ const auth: Middleware = {
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
     return request;
   },
+  onResponse({ response }) {
+    // A rejected token means the session is over; let the auth layer decide what to do.
+    if (response.status === 401 && getToken()) notifyUnauthorized();
+    return response;
+  },
 };
+
+/** Absolute URL for an API path (used by the SSE reader, which can't go through openapi-fetch). */
+export const apiUrl = (path: string): string => `${resolveBase(configuredBase)}${path}`;
 
 export const api = createClient<paths>({
   baseUrl: resolveBase(configuredBase),

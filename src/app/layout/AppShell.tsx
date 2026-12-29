@@ -1,6 +1,7 @@
 import {
   AppBar,
   Box,
+  Button,
   Chip,
   Container,
   List,
@@ -18,6 +19,7 @@ import HistoryIcon from '@mui/icons-material/History';
 import QuestionAnswerIcon from '@mui/icons-material/QuestionAnswer';
 import type { ReactElement } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthProvider';
 import { useMe } from '@/auth/useMe';
 import type { Role } from './RoleGuard';
 
@@ -38,6 +40,7 @@ const NAV: NavItem[] = [
 
 export function AppShell() {
   const me = useMe();
+  const auth = useAuth();
   const role = me.data?.role;
   const items = NAV.filter((n) => !n.roles || (role !== undefined && n.roles.includes(role)));
 
@@ -64,6 +67,11 @@ export function AppShell() {
               label={`${me.data.name} · ${me.data.firm.name}`}
               sx={{ bgcolor: 'background.paper' }}
             />
+          )}
+          {auth.mode === 'oidc' && (
+            <Button color="inherit" onClick={auth.signOut} sx={{ ml: 2 }}>
+              Sign out
+            </Button>
           )}
         </Toolbar>
       </AppBar>

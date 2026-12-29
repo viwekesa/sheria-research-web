@@ -1,4 +1,4 @@
-import { tones } from './theme';
+import { theme, tones } from './theme';
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -20,5 +20,12 @@ describe('theme tones meet WCAG AA text contrast (4.5:1)', () => {
 
   it.each(entries)('%s', (_name, tone) => {
     expect(contrast(tone.fg, tone.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('theme main colours are readable as text on white (WCAG AA)', () => {
+  const names = ['primary', 'secondary', 'error', 'warning', 'success', 'info'] as const;
+  it.each(names)('%s', (name) => {
+    expect(contrast(theme.palette[name].main, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
   });
 });
